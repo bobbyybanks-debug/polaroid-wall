@@ -1,7 +1,7 @@
 /* Global tokens (match the Figma "Wall" variables). Wall styles live in components/wall/wall.css,
    dashboard styles in app/admin/admin.css. */
 :root {
-  --wall: #F1EDE5;
+  --wall: #FAFAFA;
   --paper: #FAF9F5;
   --ink: #2B2926;
   --ink-muted: rgba(43, 41, 38, .55);
