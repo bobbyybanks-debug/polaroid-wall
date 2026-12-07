@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { preconnect } from 'react-dom';
 import Wall from '@/components/wall/Wall';
 import { getPublishedLayout } from '@/lib/public';
+import { imageOrigin, shareImageFor } from '@/lib/share';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,9 +12,7 @@ export async function generateMetadata({ params }: PageProps<'/p/[n]'>): Promise
   const layout = await getPublishedLayout().catch(() => null);
   const p = layout?.prints.find((q) => q.n === decodeURIComponent(n));
   if (!p) return {};
-  // The JPEG share copy is made at the third size (≈1600 px) or the largest available.
-  const jpegSize = p.sizes[Math.min(p.sizes.length - 1, 2)];
-  const image = `${p.src}/${jpegSize}.jpg`;
+  const image = shareImageFor(p);
   return {
     title: `${p.n} — Bobby Banks Polaroids`,
     openGraph: { title: `${p.n} — Bobby Banks Polaroids`, images: [{ url: image }] },
@@ -25,5 +25,7 @@ export default async function PrintPage({ params }: PageProps<'/p/[n]'>) {
   const layout = await getPublishedLayout().catch(() => null);
   const number = decodeURIComponent(n);
   if (!layout || !layout.prints.some((p) => p.n === number)) notFound();
+  const origin = imageOrigin(layout);
+  if (origin) preconnect(origin);
   return <Wall layout={layout} openNumber={number} />;
 }
