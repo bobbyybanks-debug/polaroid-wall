@@ -19,7 +19,7 @@ const schema = z.object({
   S3_BUCKET_ORIGINALS: z.string().default('polaroid-originals'),
   /** Public bucket for web copies. */
   S3_BUCKET_WEB: z.string().default('polaroid-web'),
-  /** Public base URL of the web bucket (custom domain or r2.dev). A trailing slash is removed. */
+  /** Public base URL of the web bucket (own site /images, custom domain or r2.dev). A trailing slash is removed. */
   PUBLIC_IMAGE_BASE: z.string().url().transform((s) => s.replace(/\/+$/, '')),
 
   NEXT_PUBLIC_SUPABASE_URL: z.string().optional(),

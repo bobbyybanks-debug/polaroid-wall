@@ -78,17 +78,16 @@ support adds it). Then set `SITE_URL` to the new address, add it to Supabase Red
 
 ### Image domain
 
-Images are served from the `polaroid-web` bucket. Its `r2.dev` address is rate-limited by Cloudflare
-and meant for testing, so the live site should use your own subdomain, e.g. `images.bobby-banks.com`.
-R2 only connects a domain whose DNS is managed by Cloudflare:
+Images live in the `polaroid-web` bucket. Its `r2.dev` address is rate-limited by Cloudflare and
+meant for testing, so the site serves them from its own address instead: `vercel.json` rewrites
+`/images/*` to the bucket and caches each file on Vercel's CDN for a year (file paths are
+content-hashed, so a cached file never goes stale). Set `PUBLIC_IMAGE_BASE` to
+`https://polaroids.bobby-banks.com/images`. If the bucket's public URL ever changes, update the
+rewrite in `vercel.json` too.
 
-1. Cloudflare → **Add a domain** → `bobby-banks.com` (Free plan). Check the imported DNS records match
-   the current ones, then change the domain's nameservers at the registrar to the two Cloudflare shows.
-2. When the domain is active: R2 → `polaroid-web` → Settings → **Custom Domains** → Connect
-   `images.bobby-banks.com`.
-3. Vercel → Environment Variables: set `PUBLIC_IMAGE_BASE` to `https://images.bobby-banks.com` and redeploy.
-   Image paths stay the same, so nothing needs re-uploading. Within 5 minutes the wall uses the new address.
-4. Once the new address works, R2 → `polaroid-web` → Settings → turn off the `r2.dev` public URL.
+Image traffic counts toward Vercel bandwidth. To serve straight from Cloudflare instead, the
+domain's DNS must be on Cloudflare (Format can switch the nameservers on request); then connect a
+custom domain to the bucket in R2 and point `PUBLIC_IMAGE_BASE` at it.
 
 ## Local development
 
