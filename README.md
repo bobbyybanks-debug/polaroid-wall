@@ -80,8 +80,9 @@ support adds it). Then set `SITE_URL` to the new address, add it to Supabase Red
 
 Images live in the `polaroid-web` bucket. Its `r2.dev` address is rate-limited by Cloudflare and
 meant for testing, so the site serves them from its own address instead: `vercel.json` rewrites
-`/images/*` to the bucket and caches each file on Vercel's CDN for a year (file paths are
-content-hashed, so a cached file never goes stale). Set `PUBLIC_IMAGE_BASE` to
+`/images/*` to the bucket, and Vercel's CDN caches each file for as long as the bucket's own
+`Cache-Control` says (a year: file paths are content-hashed, so a cached file never goes stale).
+Missing files are not cached. Set `PUBLIC_IMAGE_BASE` to
 `https://polaroids.bobby-banks.com/images`. If the bucket's public URL ever changes, update the
 rewrite in `vercel.json` too.
 
