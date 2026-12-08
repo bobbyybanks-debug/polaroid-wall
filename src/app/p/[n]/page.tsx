@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { preconnect } from 'react-dom';
 import Wall from '@/components/wall/Wall';
 import { getPublishedLayout } from '@/lib/public';
+import { shuffleLayout } from '@/lib/shuffle';
 import { imageOrigin, shareImageFor } from '@/lib/share';
 
 export const dynamic = 'force-dynamic';
@@ -27,5 +28,5 @@ export default async function PrintPage({ params }: PageProps<'/p/[n]'>) {
   if (!layout || !layout.prints.some((p) => p.n === number)) notFound();
   const origin = imageOrigin(layout);
   if (origin) preconnect(origin);
-  return <Wall layout={layout} openNumber={number} />;
+  return <Wall layout={shuffleLayout(layout)} openNumber={number} />;
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { preconnect } from 'react-dom';
 import Wall from '@/components/wall/Wall';
 import { getPublishedLayout } from '@/lib/public';
+import { shuffleLayout } from '@/lib/shuffle';
 import { coverPrint, imageOrigin, shareImageFor } from '@/lib/share';
 
 export const dynamic = 'force-dynamic';
@@ -28,5 +29,6 @@ export default async function Home() {
   }
   const origin = imageOrigin(layout);
   if (origin) preconnect(origin);
-  return <Wall layout={layout} />;
+  // A new order on every visit (the link preview above keeps the published cover).
+  return <Wall layout={shuffleLayout(layout)} />;
 }
