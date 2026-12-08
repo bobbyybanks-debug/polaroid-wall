@@ -110,7 +110,16 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
       setTimeout(() => face.classList.remove('fading'), 450);
     };
     img.addEventListener('load', loaded);
-    img.src = srcFor(wp, wp.sizes[0]);
+    // A failed copy (e.g. a brief 429 from the image host) is retried a few times with backoff,
+    // so a print never stays stuck on its blurred preview.
+    const first = srcFor(wp, wp.sizes[0]);
+    let tries = 0;
+    img.addEventListener('error', () => {
+      if (tries >= 4 || !img.src.startsWith(first)) return;
+      tries++;
+      setTimeout(() => { if (face.classList.contains('loading')) img.src = `${first}?retry=${tries}`; }, 600 * 2 ** tries);
+    });
+    img.src = first;
     if (img.complete && img.naturalWidth) loaded();
     face.appendChild(img);
     el.appendChild(face);

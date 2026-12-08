@@ -1,7 +1,21 @@
+import type { Metadata } from 'next';
+import { preconnect } from 'react-dom';
 import Wall from '@/components/wall/Wall';
 import { getPublishedLayout } from '@/lib/public';
+import { coverPrint, imageOrigin, shareImageFor } from '@/lib/share';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+  const layout = await getPublishedLayout().catch(() => null);
+  const cover = layout ? coverPrint(layout) : null;
+  if (!cover) return {};
+  const image = shareImageFor(cover);
+  return {
+    openGraph: { title: 'Bobby Banks — Polaroids', description: 'An archive of Polaroids by Bobby Banks.', images: [{ url: image }] },
+    twitter: { card: 'summary_large_image', images: [image] },
+  };
+}
 
 export default async function Home() {
   const layout = await getPublishedLayout().catch(() => null);
@@ -12,5 +26,7 @@ export default async function Home() {
       </main>
     );
   }
+  const origin = imageOrigin(layout);
+  if (origin) preconnect(origin);
   return <Wall layout={layout} />;
 }

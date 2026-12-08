@@ -1,4 +1,23 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sfo1"]
+  "regions": [
+    "sfo1"
+  ],
+  "rewrites": [
+    {
+      "source": "/images/:path*",
+      "destination": "https://pub-f128fe7c55f14bba9f397aa7f2b8ab62.r2.dev/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/images/:path*",
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "1"
+        }
+      ]
+    }
+  ]
 }

@@ -76,6 +76,20 @@ for `archive`; add it where the domain's DNS lives (if the domain was bought thr
 support adds it). Then set `SITE_URL` to the new address, add it to Supabase Redirect URLs, and click
 **Apply upload rules** again so uploads are allowed from the new address.
 
+### Image domain
+
+Images live in the `polaroid-web` bucket. Its `r2.dev` address is rate-limited by Cloudflare and
+meant for testing, so the site serves them from its own address instead: `vercel.json` rewrites
+`/images/*` to the bucket, and Vercel's CDN caches each file for as long as the bucket's own
+`Cache-Control` says (a year: file paths are content-hashed, so a cached file never goes stale).
+Missing files are not cached. Set `PUBLIC_IMAGE_BASE` to
+`https://polaroids.bobby-banks.com/images`. If the bucket's public URL ever changes, update the
+rewrite in `vercel.json` too.
+
+Image traffic counts toward Vercel bandwidth. To serve straight from Cloudflare instead, the
+domain's DNS must be on Cloudflare (Format can switch the nameservers on request); then connect a
+custom domain to the bucket in R2 and point `PUBLIC_IMAGE_BASE` at it.
+
 ## Local development
 
 ```bash
