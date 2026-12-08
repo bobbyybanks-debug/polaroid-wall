@@ -192,7 +192,7 @@ html:has(.wall-root), html:has(.wall-root) body {
 .is-narrow .title { top: max(16px, calc(var(--sat) + 8px)); left: calc(16px + var(--sal)); }
 .is-narrow .hint:not(.vhint) { left: calc(16px + var(--sal)); bottom: max(16px, var(--sab)); }
 .is-narrow .zoom { right: calc(16px + var(--sar)); bottom: max(16px, var(--sab)); height: 33px; }
-.is-narrow.viewing .title { opacity: 0; pointer-events: none; }
+/* The name stays at the top while a print is open, as on a computer. */
 
 /* ---------- Viewer ---------- */
 #viewer { position: fixed; inset: 0; z-index: 30; outline: none; }
