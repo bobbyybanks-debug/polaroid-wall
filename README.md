@@ -53,7 +53,7 @@ Set these in Vercel → Project → Settings → Environment Variables (Producti
 | `S3_SECRET_ACCESS_KEY` | **yes** | R2 API token secret |
 | `S3_BUCKET_ORIGINALS` | no | `polaroid-originals` |
 | `S3_BUCKET_WEB` | no | `polaroid-web` |
-| `PUBLIC_IMAGE_BASE` | no | The `polaroid-web` public URL (r2.dev, later a custom domain), no trailing slash |
+| `PUBLIC_IMAGE_BASE` | no | The `polaroid-web` public URL (`https://images.bobby-banks.com`), no trailing slash |
 | `NEXT_PUBLIC_SUPABASE_URL` | no | `https://<project>.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | no | Supabase publishable key |
 | `ADMIN_EMAILS` | no | Comma-separated emails allowed into `/admin` |
@@ -78,17 +78,20 @@ support adds it). Then set `SITE_URL` to the new address, add it to Supabase Red
 
 ### Image domain
 
-Images live in the `polaroid-web` bucket. Its `r2.dev` address is rate-limited by Cloudflare and
-meant for testing, so the site serves them from its own address instead: `vercel.json` rewrites
-`/images/*` to the bucket, and Vercel's CDN caches each file for as long as the bucket's own
-`Cache-Control` says (a year: file paths are content-hashed, so a cached file never goes stale).
-Missing files are not cached. Set `PUBLIC_IMAGE_BASE` to
-`https://polaroids.bobby-banks.com/images`. If the bucket's public URL ever changes, update the
-rewrite in `vercel.json` too.
+Images live in the `polaroid-web` bucket and are served from its R2 custom domain,
+`https://images.bobby-banks.com` (set `PUBLIC_IMAGE_BASE` to that). The domain's DNS is on
+Cloudflare, so images skip Vercel entirely and aren't rate-limited like the bucket's `r2.dev`
+test address.
 
-Image traffic counts toward Vercel bandwidth. To serve straight from Cloudflare instead, the
-domain's DNS must be on Cloudflare (Format can switch the nameservers on request); then connect a
-custom domain to the bucket in R2 and point `PUBLIC_IMAGE_BASE` at it.
+A Cloudflare Cache Rule (zone bobby-banks.com, "Polaroid images - cache everything") makes every
+file on that host eligible for cache and keeps the bucket's own `Cache-Control` (a year: file paths
+are content-hashed, so a cached file never goes stale). Responses without `Cache-Control`, such as a
+404 for a file that isn't uploaded yet, are not cached.
+
+Fallback: `vercel.json` still rewrites `/images/*` on the site to the bucket's `r2.dev` address
+through Vercel's cache, so old links keep working. To roll back, set `PUBLIC_IMAGE_BASE` to
+`https://polaroids.bobby-banks.com/images` and redeploy. Keep the `r2.dev` address enabled while that
+fallback is in place.
 
 ## Local development
 
