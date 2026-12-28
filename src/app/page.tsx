@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import { preconnect } from 'react-dom';
 import Wall from '@/components/wall/Wall';
 import { getPublishedLayout } from '@/lib/public';
-import { shuffleLayout } from '@/lib/shuffle';
 import { coverPrint, imageOrigin, shareImageFor } from '@/lib/share';
 
-export const dynamic = 'force-dynamic';
+// Served from the CDN and refreshed on Publish (tag "layout"), or every 5 minutes at most.
+export const revalidate = 300;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const layout = await getPublishedLayout().catch(() => null);
+  const layout = await getPublishedLayout();
   const cover = layout ? coverPrint(layout) : null;
   if (!cover) return {};
   const image = shareImageFor(cover);
@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  const layout = await getPublishedLayout().catch(() => null);
+  const layout = await getPublishedLayout();
   if (!layout || !layout.prints.length) {
     return (
       <main style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', color: 'var(--ink-muted)', fontSize: 13 }}>
@@ -29,6 +29,5 @@ export default async function Home() {
   }
   const origin = imageOrigin(layout);
   if (origin) preconnect(origin);
-  // A new order on every visit (the link preview above keeps the published cover).
-  return <Wall layout={shuffleLayout(layout)} />;
+  return <Wall layout={layout} />;
 }
