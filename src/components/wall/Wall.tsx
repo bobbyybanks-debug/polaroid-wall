@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { WallLayout } from '@/lib/placement/service';
+import { shuffleLayout } from '@/lib/shuffle';
 import { mountWall } from './engine';
 import './wall.css';
 
@@ -22,7 +23,8 @@ export default function Wall({ layout, openNumber }: { layout: WallLayout; openN
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!root.current) return;
-    return mountWall(root.current, layout, { openNumber });
+    return mountWall(root.current, shuffleLayout(layout), { openNumber });
+    // Shuffled here, not on the server: every visit gets a new order while the page itself is cached.
     // The layout object is stable per page render; re-mounting on navigation is intended.
   }, [layout, openNumber]);
 

@@ -87,6 +87,8 @@ html:has(.wall-root), html:has(.wall-root) body {
   pointer-events: none;
   -webkit-user-drag: none;
 }
+/* A sharper copy lies over the small one while zoomed in (see tuneSharpness). */
+.print img.sharp { position: absolute; inset: 0; }
 @media (hover: hover) and (pointer: fine) {
   #stage:not(.dragging) .print:hover .face { transform: translateY(-6px); box-shadow: var(--sh-lift); }
 }

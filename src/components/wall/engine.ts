@@ -6,7 +6,11 @@ import type { WallLayout, WallPrint } from '@/lib/placement/service';
 type El = HTMLElement;
 type P = WallPrint & {
   i: number; el: HTMLButtonElement; img: HTMLImageElement; cx: number; cy: number; angle: number;
-  m: number[]; minX: number; maxX: number; minY: number; maxY: number; tier: number; vis: boolean; loading: number | null;
+  m: number[]; minX: number; maxX: number; minY: number; maxY: number; vis: boolean;
+  /** Start loading the smallest copy (once), and reveal the print when a copy is in. */
+  load: () => void; reveal: () => void;
+  /** Sharper copy laid over `img` while the zoom needs it; `tier` is its size index (0 = none), `want` the one asked for. */
+  sharp: HTMLImageElement | null; tier: number; want: number; seen: number;
 };
 
 export type WallOptions = {
@@ -61,6 +65,9 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
   { const i = new Image(); i.onload = () => { avif = i.width > 0; }; i.src = 'data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A='; }
 
   const srcFor = (p: WallPrint, size: number, fmt: 'webp' | 'avif' = 'webp') => `${p.src}/${size}.${fmt}`;
+
+  /** The best copy of a print that's already loaded on the wall. */
+  const shownSrc = (p: P) => p.sharp?.src || p.img.src || srcFor(p, p.sizes[0]);
 
   function setModes() {
     body.classList.toggle('is-touch', coarse.matches);
@@ -119,13 +126,19 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
       tries++;
       setTimeout(() => { if (face.classList.contains('loading')) img.src = `${first}?retry=${tries}`; }, 600 * 2 ** tries);
     });
-    img.src = first;
-    if (img.complete && img.naturalWidth) loaded();
+    let asked = false;
+    const load = () => {
+      if (asked) return;
+      asked = true;
+      img.src = first;
+      if (img.complete && img.naturalWidth) loaded();
+    };
     face.appendChild(img);
     el.appendChild(face);
     frag.appendChild(el);
     return {
-      ...wp, i, el, img, cx: wp.x, cy: wp.y, angle: t, m: [a, b, c, d, e, f], tier: 0, vis: true, loading: null,
+      ...wp, i, el, img, cx: wp.x, cy: wp.y, angle: t, m: [a, b, c, d, e, f], vis: true,
+      load, reveal: loaded, sharp: null, tier: 0, want: 0, seen: 0,
       minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys),
     };
   });
@@ -166,7 +179,7 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
   /* ---------------- Camera ---------------- */
   let z = .7, tx = 0, ty = 0, minZ = .35;
   let camAnim: { cancel(): void } | null = null, inertiaRaf = 0;
-  let movingTimer: ReturnType<typeof setTimeout> | undefined, tierTimer: ReturnType<typeof setTimeout> | undefined;
+  let movingTimer: ReturnType<typeof setTimeout> | undefined, tierTimer: ReturnType<typeof setTimeout> | undefined, restTimer: ReturnType<typeof setTimeout> | undefined;
 
   // The canvas is the pile itself (sparse edges trimmed, see canvasAround): the view never shows
   // past it, so the screen is always full of prints.
@@ -201,7 +214,7 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
     clearTimeout(movingTimer);
     movingTimer = setTimeout(() => world.classList.remove('moving'), 160);
     clearTimeout(tierTimer);
-    tierTimer = setTimeout(upgradeTiers, 140);
+    tierTimer = setTimeout(tuneSharpness, 140);
   }
   function stopMotion() {
     if (camAnim) { camAnim.cancel(); camAnim = null; }
@@ -248,26 +261,70 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
     const x0 = (-m - tx) / z, x1 = (innerWidth + m - tx) / z, y0 = (-m - ty) / z, y1 = (innerHeight + m - ty) / z;
     for (const p of prints) {
       const vis = p.maxX >= x0 && p.minX <= x1 && p.maxY >= y0 && p.minY <= y1;
-      if (vis !== p.vis) { p.vis = vis; p.el.style.display = vis ? '' : 'none'; }
+      if (vis !== p.vis) { p.vis = vis; p.el.style.display = vis ? '' : 'none'; if (vis) p.load(); }
     }
   }
-  /** Load sharper copies for visible prints when the zoom needs them. */
-  function upgradeTiers() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  /**
+   * First copies: the prints on screen load first, from the middle outwards. The rest of the wall
+   * follows once those are in, so it's ready before anyone pans to it without slowing the opening.
+   */
+  function loadPrints() {
+    const mx = innerWidth / 2, my = innerHeight / 2;
+    const dist = (p: P) => Math.hypot(p.cx * z + tx - mx, p.cy * z + ty - my);
+    const order = prints.slice().sort((a, b) => dist(a) - dist(b));
+    // Strictly on screen: cull()'s margin takes in most of the wall at the opening zoom.
+    const inView = order.filter((p) => p.maxX * z + tx > 0 && p.minX * z + tx < innerWidth && p.maxY * z + ty > 0 && p.minY * z + ty < innerHeight);
+    let left = inView.length;
+    const rest = () => { clearTimeout(restTimer); for (const p of order) p.load(); };
+    const one = () => { if (--left === 0) rest(); };
+    restTimer = setTimeout(rest, 8000); // one stuck image doesn't hold up the others
+    for (const p of inView) {
+      p.img.addEventListener('load', one, { once: true });
+      p.load();
+    }
+    if (!left) rest();
+  }
+
+  /** Decoded pixels of sharper copies kept for prints that have left the screen (4 bytes each). */
+  const KEEP_PX = 24e6;
+  function dropSharp(p: P) {
+    p.want = p.tier = 0;
+    p.sharp?.remove();
+    p.sharp = null;
+  }
+  /**
+   * Match each print's copy to the zoom: sharper ones where they show, and none where they don't.
+   * A sharp copy takes up to 40 MB once decoded, so holding on to every one ever shown makes a
+   * long visit slower and slower.
+   */
+  function tuneSharpness() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3), now = performance.now();
     for (const p of prints) {
       if (!p.vis || !p.sizes.length) continue;
+      p.seen = now;
       const need = Math.max(p.w, p.h) * z * dpr;
       let want = p.sizes.findIndex((s) => s >= need * 0.95);
       if (want < 0) want = p.sizes.length - 1;
-      if (want <= p.tier || p.loading === want) continue;
-      p.loading = want;
+      if (want === 0) { dropSharp(p); continue; }
+      if (want === p.want) continue;
+      p.want = want;
       const im = new Image();
+      im.className = 'sharp';
+      im.alt = '';
+      im.draggable = false;
       im.src = srcFor(p, p.sizes[want]);
-      const w = want;
       im.decode().then(() => {
-        if (w > p.tier) { p.img.src = im.src; p.tier = w; }
-        if (p.loading === w) p.loading = null;
-      }, () => { if (p.loading === w) p.loading = null; });
+        if (p.want !== want) return; // zoomed again, or let go, in the meantime
+        p.img.after(im);
+        p.sharp?.remove();
+        p.sharp = im; p.tier = want;
+        p.reveal();
+      }, () => { if (p.want === want) p.want = p.tier; });
+    }
+    let kept = 0;
+    for (const p of prints.filter((q) => !q.vis && q.want).sort((a, b) => b.seen - a.seen)) {
+      kept += p.sharp ? p.sharp.naturalWidth * p.sharp.naturalHeight : 0;
+      if (!p.sharp || kept > KEEP_PX) dropSharp(p);
     }
   }
 
@@ -476,7 +533,7 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
     body.classList.add('viewing');
     viewer.hidden = false;
     vimg.style.backgroundImage = p.ph ? `url("${p.ph}")` : '';
-    vimg.src = p.img.src;
+    vimg.src = shownSrc(p);
     vimg.alt = 'Print ' + p.n;
     setFit(p);
     Object.assign(V, wallPose(p));
@@ -555,7 +612,7 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
     const el = pool.pop() ?? Object.assign(document.createElement('img'), { className: 'vprint', alt: '', draggable: false });
     el.setAttribute('aria-hidden', 'true');
     el.style.backgroundImage = p.ph ? `url("${p.ph}")` : '';
-    el.src = ready.get(p) ?? p.img.src;
+    el.src = ready.get(p) ?? shownSrc(p);
     const f = fitRect(p);
     el.style.width = f.w + 'px'; el.style.height = f.h + 'px';
     el.hidden = false;
@@ -929,7 +986,7 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
     rz = requestAnimationFrame(() => {
       setModes(); computeLimits();
       z = clamp(z, minZ, MAX_Z);
-      clampPan(); apply(); upgradeTiers();
+      clampPan(); apply(); tuneSharpness();
       settleSlide();
       if (V.open && !V.anim && V.p) { setFit(V.p); Object.assign(V, restPose()); drawImg(); }
     });
@@ -941,19 +998,19 @@ export function mountWall(root: El, layout: WallLayout, opts: WallOptions = {}) 
   computeLimits();
   ({ z, tx, ty } = initialView());
   clampPan(); apply();
-  requestAnimationFrame(upgradeTiers);
+  requestAnimationFrame(tuneSharpness);
   (window as unknown as { __wall: unknown }).__wall = { get z() { return z; }, get minZ() { return minZ; }, prints };
   const start = opts.openNumber ? byNumber.get(opts.openNumber) : undefined;
   if (start) {
     const c = bringIntoView(start); ({ z, tx, ty } = c); apply();
     setTimeout(() => openViewer(start, { fromUrl: true }), 250);
   }
-
+  loadPrints();
 
   return () => {
     stopMotion();
     for (const c of cleanups) c();
-    clearTimeout(movingTimer); clearTimeout(tierTimer);
+    clearTimeout(movingTimer); clearTimeout(tierTimer); clearTimeout(restTimer);
   };
 }
 
